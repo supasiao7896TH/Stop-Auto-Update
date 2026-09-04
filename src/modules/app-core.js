@@ -6,7 +6,7 @@ import { GeminiAiBridge } from './gemini-ai-bridge.js';
 import { FsSync } from './fs-sync.js';
 import { NotesBridge } from './notes-bridge.js';
 import { UiRenderer } from './ui-renderer.js';
-import { uid } from './utils.js';
+import { uid, fullName } from './utils.js';
 
 export const AppCore = (() => {
   'use strict';
@@ -476,6 +476,24 @@ export const AppCore = (() => {
         section: r.section,
       };
     });
+
+    // คนในทีมที่ไม่มี STOP เลยในเดือนนี้จะไม่มีแถวใน CSV เลย (สคริปต์ PowerShell tally
+    // เฉพาะคนที่มี ≥1 แถว) — เติม count=0 ให้ชัดเจนแทนปล่อยว่าง/ไม่แตะ เพื่อให้ตารางแยกออก
+    // ระหว่าง "sync แล้ว เดือนนี้ไม่มีเลย" กับ "ยังไม่เคย sync" ได้ (ยืนยันกับพี่ A แล้ว 2569-09-04)
+    // employeeId รู้แน่นอนอยู่แล้ว (มาจาก StateStore ตรงๆ ไม่ผ่าน fuzzy match) เลยไม่กระทบ
+    // allMatched ด้านล่าง — silent auto-sync ยังทำงานได้ปกติแม้มีคน zero-fill ปนอยู่
+    const matchedEmployeeIds = new Set(notesSyncReviewRows.map((r) => r.employeeId).filter(Boolean));
+    const zeroFillRows = employees
+      .filter((emp) => !matchedEmployeeIds.has(emp.id))
+      .map((emp) => ({
+        sourceName: fullName(emp),
+        count: 0,
+        employeeId: emp.id,
+        matchType: null,
+        isZeroFill: true,
+        section: null,
+      }));
+    notesSyncReviewRows = notesSyncReviewRows.concat(zeroFillRows);
 
     const allMatched = notesSyncReviewRows.every((r) => r.employeeId);
     if (allMatched) {

@@ -34,7 +34,12 @@
         powershell -ExecutionPolicy Bypass -File export-stop-from-notes.ps1
         powershell -ExecutionPolicy Bypass -File export-stop-from-notes.ps1 -DryRun -Year 2026 -Month 7
         powershell -ExecutionPolicy Bypass -File export-stop-from-notes.ps1 -DryRun -Section 'Production 2'
+        powershell -ExecutionPolicy Bypass -File export-stop-from-notes.ps1 -FindObserver 'Nuthapong'
     (or just double-click export-stop-from-notes.cmd)
+
+    -FindObserver 'some name' finds which Section(s) a specific person's rows
+    are actually filed under -- useful when a team member isn't showing up in
+    the -Section filter above (case-insensitive substring match, read-only).
 
     -Year/-Month default to LAST calendar month (same close-out convention
     as the Kaizen script) -- pass them explicitly for an ad hoc pull.
@@ -47,6 +52,12 @@
 param(
     [switch]$InspectFields,
     [int]$SampleCount = 5,
+    # Diagnostic mode: scan EVERY entry regardless of Section/Year/Month for an
+    # Observer name containing this text (case-insensitive), print every row found
+    # (with its real Section/Year/Month), then exit. Read-only, writes nothing.
+    # Use this to find out which Section a specific person's rows actually live in
+    # -- e.g. someone who is part of our team but isn't filed under -Section.
+    [string]$FindObserver = '',
     [switch]$DryRun,
     [int]$Year  = (Get-Date).AddMonths(-1).Year,
     [int]$Month = (Get-Date).AddMonths(-1).Month,
@@ -219,6 +230,45 @@ if (-not $view) {
 Write-Ok "  -> view opened successfully"
 $view.AutoUpdate = $false
 $entries = $view.AllEntries
+
+# ============================================================================
+# -FindObserver mode: scan every entry regardless of Section/Year/Month, print
+# any row whose Observer name contains the given text. Read-only, no CSV write.
+# ============================================================================
+if ($FindObserver) {
+    Write-Info "[4/4] Searching ALL entries for Observer containing '$FindObserver' (any Section/Year/Month)..."
+    Write-Info ""
+
+    $entry = $entries.GetFirstEntry()
+    $found = 0
+    while ($entry -ne $null) {
+        $colVals = $entry.ColumnValues
+        if (-not $entry.IsCategory) {
+            try {
+                $name = ([string]$colVals.Item($ColIdxObserver)).Trim()
+                if ($name -like "*$FindObserver*") {
+                    $rowSection = ([string]$colVals.Item($ColIdxSection)).Trim()
+                    $rowYear    = ([string]$colVals.Item($ColIdxYear)).Trim()
+                    $rowMonth   = ([string]$colVals.Item($ColIdxMonth)).Trim()
+                    Write-Host "  Name='$name' Section='$rowSection' Year=$rowYear Month=$rowMonth"
+                    $found++
+                }
+            } catch {
+                # could not read this row (e.g. Year/Month is 'N/A') -- skip silently,
+                # doesn't affect the name search itself
+            }
+        }
+        $entry = $entries.GetNextEntry($entry)
+    }
+
+    Write-Info ""
+    if ($found -eq 0) {
+        Write-Warn2 "No rows found with Observer containing '$FindObserver'. Check spelling (this does a substring match, not fuzzy)."
+    } else {
+        Write-Ok "Found $found matching row(s) above. Note every distinct Section value seen -- that person may have rows filed under more than one Section over time."
+    }
+    exit 0
+}
 
 # ============================================================================
 # -InspectFields mode: diagnostic dump, kept for if a future view/database
