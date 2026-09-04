@@ -24,7 +24,8 @@
 ### 1. เอาโฟลเดอร์ `tools/` นี้ไปไว้ที่เครื่องใหม่
 
 **ไม่ต้องมี Git, Node.js, หรือ VS Code เลย** — สคริปต์ทั้งหมดเป็น PowerShell ล้วน (มากับ Windows อยู่แล้ว) แค่ก็อปไฟล์ 6 ไฟล์นี้ไปด้วยวิธีไหนก็ได้ที่สะดวก (USB / แชร์เครือข่าย / ส่งอีเมลเป็น .zip แล้วแตกไฟล์):
-```
+
+```text
 export-stop-from-notes.ps1
 export-stop-from-notes.cmd
 create-desktop-shortcut.ps1
@@ -54,6 +55,13 @@ setup-scheduled-export.cmd
 - ถ้า Lotus Notes ขอรหัสผ่าน ให้น้องสารบัญใส่รหัสผ่าน Notes ID ของตัวเอง
 - เสร็จแล้วเช็คว่ามีไฟล์ที่ `%USERPROFILE%\StopExport\stop_export.csv` เกิดขึ้นจริง เปิดดูว่ามีรายชื่อ (schema `Observer,Section,Count,Year,Month`)
 - ถ้า error ดู `%USERPROFILE%\StopExport\export_log.txt` ประกอบ หรือย้อนอ่านหัวข้อ "บั๊กที่เจอและแก้แล้ว" ใน `../HANDOFF.md` (ปัญหาที่เจอตอนติดตั้งรอบแรกส่วนใหญ่คือ encoding/keyboard layout ไม่ใช่ตัวสคริปต์เอง)
+
+**⚠️ ถ้าขึ้น `"Notes error: The ID file is locked by another process. Try again later"`** (ขึ้นซ้ำทั้ง 2 รอบก่อนจะถามรหัสผ่าน) — **ไม่เกี่ยวกับรหัสผ่านเลย** (พบเจอจริงตอนติดตั้ง 2569-09-04) ห้ามพิมพ์รหัสผ่านต่อเดี๋ยวจะ error ซ้ำเหมือนเดิม ให้ทำแบบนี้แทน:
+
+1. กด `Ctrl+C` ยกเลิก prompt รหัสผ่านที่ค้างอยู่
+2. เปิด Task Manager (`Ctrl+Shift+Esc`) หา `nlnotes.exe`/`notes.exe`/`ntaskldr.exe` ถ้าเจอ **End Task ทั้งหมด** (แม้ไม่เห็นหน้าต่าง Lotus Notes เปิดอยู่เลยก็ตาม — มักค้างเบื้องหลัง)
+3. เปิด Lotus Notes ตามปกติ login ให้เสร็จสมบูรณ์ รอจนเข้าหน้า mail/inbox
+4. เปิดทิ้งไว้แบบนั้น แล้วดับเบิลคลิกไอคอน Desktop shortcut อีกครั้ง — รอบนี้ควรขึ้น `Initialize() succeeded (no password (reuse logged-in session))` โดยไม่ถามรหัสผ่านเลย
 
 ### 5. เชื่อมเว็บแอปกับไฟล์ CSV (ทำครั้งเดียวต่อเครื่อง/เบราว์เซอร์)
 
