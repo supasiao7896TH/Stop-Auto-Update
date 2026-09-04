@@ -23,12 +23,15 @@
 
 ### 1. เอาโฟลเดอร์ `tools/` นี้ไปไว้ที่เครื่องใหม่
 
-วิธีไหนก็ได้ที่สะดวก — ไม่ต้องใช้ Git ก็ได้:
-- ก็อปโฟลเดอร์ `tools/` ทั้งโฟลเดอร์ผ่าน USB/แชร์เครือข่าย/ส่งอีเมลเป็น .zip แล้วแตกไฟล์
-- หรือถ้าอยากได้ทั้ง repo (เผื่ออนาคตมีอัปเดตสคริปต์ใหม่ ดึงด้วย `git pull` ได้เลย):
-  ```
-  git clone https://github.com/supasiao7896TH/Stop-Auto-Update.git
-  ```
+**ไม่ต้องมี Git, Node.js, หรือ VS Code เลย** — สคริปต์ทั้งหมดเป็น PowerShell ล้วน (มากับ Windows อยู่แล้ว) แค่ก็อปไฟล์ 6 ไฟล์นี้ไปด้วยวิธีไหนก็ได้ที่สะดวก (USB / แชร์เครือข่าย / ส่งอีเมลเป็น .zip แล้วแตกไฟล์):
+```
+export-stop-from-notes.ps1
+export-stop-from-notes.cmd
+create-desktop-shortcut.ps1
+create-desktop-shortcut.cmd
+setup-scheduled-export.ps1
+setup-scheduled-export.cmd
+```
 
 วางไว้ตรงไหนก็ได้ (เช่น `C:\StopAutoUpdate\tools\`) — สคริปต์ทุกตัวหาตำแหน่งตัวเองอัตโนมัติ ไม่ hardcode path
 
