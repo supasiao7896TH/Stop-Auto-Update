@@ -298,6 +298,109 @@ export const UiRenderer = (() => {
     $('ocrReviewSection')?.classList.toggle('hidden', !visible);
   }
 
+  // ---- Notes Sync modal (Auto-Sync จาก Lotus Notes) ----
+  // Copy โครงจาก renderOcrReviewList/setOcrReviewVisible ด้านบน — ไม่แตะของเดิมเลย
+  // เพิ่ม column แสดง section ที่ OCR review ไม่มี (ดู plan: Section เก็บไว้ช่วย manual
+  // review เท่านั้น ไม่ใช้เป็น matching tie-breaker)
+
+  function renderNotesSyncReviewList(reviewRows, employees) {
+    const container = $('notesSyncReviewList');
+    if (!container) return;
+    if (!reviewRows.length) {
+      container.innerHTML = `<p class="text-sm text-slate-400 py-2">ไม่พบรายชื่อในไฟล์</p>`;
+      return;
+    }
+    const empOptions = (selectedId) =>
+      `<option value="">— ไม่บันทึก —</option>` +
+      employees
+        .slice()
+        .sort((a, b) => a.no - b.no)
+        .map((e) => `<option value="${e.id}" ${e.id === selectedId ? 'selected' : ''}>${escHtml(fullName(e))}</option>`)
+        .join('');
+
+    container.innerHTML = reviewRows
+      .map((row, idx) => {
+        const matchedBadge = row.matchType
+          ? `<span class="text-[11px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">match: ${row.matchType}</span>`
+          : `<span class="text-[11px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">ไม่พบ — เลือกเอง</span>`;
+        return `<div class="grid grid-cols-[1fr_1fr_70px] gap-2 items-center px-2 py-2 border-b border-slate-100 dark:border-white/5 text-sm">
+          <div>
+            <div class="font-medium">${escHtml(row.sourceName)}</div>
+            <div class="text-[11px] text-slate-400">${escHtml(row.section || '-')}</div>
+            ${matchedBadge}
+          </div>
+          <select data-review-idx="${idx}" class="notes-sync-review-emp-select w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-slate-800 px-2 py-1 text-sm">
+            ${empOptions(row.employeeId)}
+          </select>
+          <input type="number" min="0" data-review-idx="${idx}" value="${row.count}" class="notes-sync-review-count-input w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-slate-800 px-2 py-1 text-sm text-center" />
+        </div>`;
+      })
+      .join('');
+  }
+
+  function setNotesSyncReviewVisible(visible) {
+    $('notesSyncReviewSection')?.classList.toggle('hidden', !visible);
+  }
+
+  // badge เล็กๆ ต่อท้ายปุ่มในทูลบาร์ — สะท้อนผลลัพธ์ sync ล่าสุด (silent หรือ manual ก็ตาม)
+  function setNotesSyncStatus(state) {
+    const el = $('notesSyncStatusBadge');
+    if (!el) return;
+    const labels = {
+      'no-handle': null,
+      unsupported: null,
+      unchanged: { text: '✓ ซิงก์แล้ว', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' },
+      synced: { text: '✓ ซิงก์ล่าสุด', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' },
+      'permission-needed': { text: '! ต้องอนุญาตอีกครั้ง', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' },
+      denied: { text: '! ไม่ได้รับอนุญาต', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' },
+      error: { text: '✕ ซิงก์ไม่สำเร็จ', cls: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300' },
+    };
+    const info = labels[state];
+    if (!info) {
+      el.classList.add('hidden');
+      el.textContent = '';
+      return;
+    }
+    el.textContent = info.text;
+    el.className = `text-[10px] px-1.5 py-0.5 rounded-full ${info.cls}`;
+  }
+
+  // เนื้อหาในโมดัล: ชื่อไฟล์/เดือนล่าสุด/ปุ่มตามสถานะ — ปุ่มมี data-notes-sync-action
+  // ให้ AppCore bind ผ่าน event delegation (เพราะ re-render ทุกครั้งที่สถานะเปลี่ยน)
+  function renderNotesSyncStatusPanel(status) {
+    const container = $('notesSyncStatusPanel');
+    if (!container) return;
+
+    if (!status.supported) {
+      container.innerHTML = `<p class="text-sm text-amber-600 dark:text-amber-400">เบราว์เซอร์นี้ไม่รองรับ Auto-Sync (ต้องใช้ Chrome หรือ Edge) — ใช้ "นำเข้าจากภาพ (AI)" แทนได้</p>`;
+      return;
+    }
+
+    if (!status.hasHandle) {
+      container.innerHTML = `
+        <p class="text-xs text-slate-500 mb-3">ยังไม่ได้เชื่อมไฟล์ CSV จาก Lotus Notes — เลือกไฟล์ที่ export ไว้ (เช่น stop_export.csv) เพื่อเริ่ม Auto-Sync</p>
+        <button data-notes-sync-action="setup" class="w-full px-4 py-2 rounded-lg bg-sky-600 text-white text-sm hover:bg-sky-700">เชื่อมไฟล์ CSV</button>`;
+      return;
+    }
+
+    const periodLabel = status.lastSyncedPeriod
+      ? `${AppConfig.MONTH_NAMES_FULL[status.lastSyncedPeriod.month - 1]} ${status.lastSyncedPeriod.year}`
+      : 'ยังไม่เคยซิงก์';
+    const permissionNote =
+      status.permissionState !== 'granted'
+        ? `<p class="text-xs text-amber-600 dark:text-amber-400 mb-2">ต้องกด "ซิงก์เดี๋ยวนี้" เพื่ออนุญาตอ่านไฟล์อีกครั้ง (เบราว์เซอร์รีเซ็ตสิทธิ์เมื่อเปิดใหม่)</p>`
+        : '';
+
+    container.innerHTML = `
+      <p class="text-xs text-slate-500 mb-1">ไฟล์: <span class="font-medium">${escHtml(status.fileName || '-')}</span></p>
+      <p class="text-xs text-slate-500 mb-3">ซิงก์ล่าสุด: <span class="font-medium">${escHtml(periodLabel)}</span></p>
+      ${permissionNote}
+      <div class="flex gap-2">
+        <button data-notes-sync-action="now" class="flex-1 px-4 py-2 rounded-lg bg-sky-600 text-white text-sm hover:bg-sky-700">ซิงก์เดี๋ยวนี้</button>
+        <button data-notes-sync-action="reset" class="px-4 py-2 rounded-lg bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-sm text-rose-600 hover:bg-slate-50 dark:hover:bg-white/20">ยกเลิก</button>
+      </div>`;
+  }
+
   // ---- Email banner (image export for pasting into email) ----
 
   function _latestMonthWithData(taskEntries, year) {
@@ -430,6 +533,10 @@ export const UiRenderer = (() => {
     renderOcrImageQueue,
     renderOcrReviewList,
     setOcrReviewVisible,
+    renderNotesSyncReviewList,
+    setNotesSyncReviewVisible,
+    setNotesSyncStatus,
+    renderNotesSyncStatusPanel,
     setGeminiKeyStatus,
     renderEmailBanner,
     captureEmailBannerImage,

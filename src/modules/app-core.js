@@ -3,6 +3,8 @@ import { DebugModule } from './debug.js';
 import { StateStore } from './state-store.js';
 import { StorageEngine } from './storage-engine.js';
 import { GeminiAiBridge } from './gemini-ai-bridge.js';
+import { FsSync } from './fs-sync.js';
+import { NotesBridge } from './notes-bridge.js';
 import { UiRenderer } from './ui-renderer.js';
 import { uid } from './utils.js';
 
@@ -16,6 +18,11 @@ export const AppCore = (() => {
   let ocrReviewRows = [];
   let pendingExcelFile = null;
 
+  // Transient UI-only state for the Notes Sync modal (not persisted) — เหมือน
+  // ocrReviewRows ด้านบนทุกประการ แค่แยกตัวแปรกันคนละ flow (OCR vs Lotus Notes CSV)
+  let notesSyncReviewRows = [];
+  let notesSyncPeriod = null;
+
   // ================= Init =================
 
   async function init() {
@@ -28,6 +35,7 @@ export const AppCore = (() => {
       _bindEvents();
       const hasKey = await GeminiAiBridge.hasApiKey();
       UiRenderer.setGeminiKeyStatus(hasKey);
+      await _trySilentNotesSync();
     } catch (err) {
       DebugModule.log('error', 'AppCore.init', err);
       UiRenderer.toast('เริ่มต้นแอปไม่สำเร็จ ลองรีเฟรชหน้าใหม่', 'error');
@@ -440,6 +448,128 @@ export const AppCore = (() => {
     }
   }
 
+  // ================= Notes Sync (Auto-Sync จาก Lotus Notes CSV) =================
+
+  // Core logic ใช้ร่วมกันทั้ง silent sync (ตอนเปิดแอป) และ manual sync (กดปุ่มในโมดัล)
+  // ต้อง return { year, month } เมื่อสำเร็จ (แม้จะยังไม่ auto-save ก็ตาม เพราะไฟล์อ่าน/parse
+  // ผ่านแล้วจริง) — FsSync ใช้ค่านี้บันทึกลง 'stopNotesLastSynced' ถ้า throw ออกไปแทน
+  // FsSync จะไม่ mark ว่า sync สำเร็จ (ป้องกันไฟล์พังแล้วเงียบไปตลอดว่า "unchanged")
+  async function _onNotesSyncRows(text) {
+    const { rows, warnings } = NotesBridge.parseStopCsv(text);
+    warnings.forEach((w) => DebugModule.log('warn', 'AppCore.onNotesSyncRows.parseWarning', w));
+
+    const period = NotesBridge.getPeriodFromRows(rows);
+    if (!period) {
+      UiRenderer.toast('อ่านช่วงเดือน/ปีจากไฟล์ไม่ได้', 'error');
+      throw new Error('NotesBridge.getPeriodFromRows คืนค่า null — ไฟล์ CSV ไม่มีแถวที่ใช้ได้เลย');
+    }
+
+    const employees = StateStore.get('employees');
+    notesSyncPeriod = period;
+    notesSyncReviewRows = rows.map((r) => {
+      const match = GeminiAiBridge.matchEmployeeByName(r.observer, employees);
+      return {
+        sourceName: r.observer,
+        count: r.count,
+        employeeId: match?.employee.id ?? null,
+        matchType: match?.matchType ?? null,
+        section: r.section,
+      };
+    });
+
+    const allMatched = notesSyncReviewRows.every((r) => r.employeeId);
+    if (allMatched) {
+      for (const row of notesSyncReviewRows) {
+        await _upsertTaskEntry(row.employeeId, period.year, period.month, row.count);
+      }
+      UiRenderer.closeModal('modalNotesSync'); // เผื่อเปิดโมดัลค้างอยู่ตอนกด "ซิงก์เดี๋ยวนี้" มือ
+      _renderAllViews();
+      UiRenderer.toast(`ซิงก์อัตโนมัติจาก Lotus Notes แล้ว ${notesSyncReviewRows.length} รายการ`, 'success');
+    } else {
+      UiRenderer.renderNotesSyncReviewList(notesSyncReviewRows, employees);
+      UiRenderer.setNotesSyncReviewVisible(true);
+      UiRenderer.openModal('modalNotesSync');
+      UiRenderer.toast('พบรายชื่อที่จับคู่ไม่ได้ กรุณาตรวจสอบก่อนบันทึก', 'warn');
+    }
+
+    return period;
+  }
+
+  async function _trySilentNotesSync() {
+    try {
+      const result = await FsSync.trySilentSync(_onNotesSyncRows);
+      UiRenderer.setNotesSyncStatus(result);
+    } catch (err) {
+      DebugModule.log('error', 'AppCore.trySilentNotesSync', err);
+    }
+  }
+
+  async function _openNotesSyncModal() {
+    UiRenderer.setNotesSyncReviewVisible(false);
+    const status = await FsSync.getSyncStatus();
+    UiRenderer.renderNotesSyncStatusPanel(status);
+    UiRenderer.openModal('modalNotesSync');
+  }
+
+  async function _handleNotesSyncSetupClick() {
+    const ok = await FsSync.setupAutoSync();
+    if (!ok) return; // ผู้ใช้กดยกเลิก file picker หรือ setup ไม่สำเร็จ (log ไว้ใน FsSync แล้ว)
+    await _handleNotesSyncNowClick(); // มี user gesture ต่อเนื่องจาก setup -> ซิงก์ทันที
+  }
+
+  async function _handleNotesSyncNowClick() {
+    const result = await FsSync.resumeSync(_onNotesSyncRows);
+    UiRenderer.setNotesSyncStatus(result);
+    const status = await FsSync.getSyncStatus();
+    UiRenderer.renderNotesSyncStatusPanel(status);
+
+    if (result === 'denied') {
+      UiRenderer.toast('ไม่ได้รับอนุญาตให้อ่านไฟล์ ลอง "เชื่อมไฟล์" ใหม่อีกครั้ง', 'warn');
+    } else if (result === 'error') {
+      UiRenderer.toast('ซิงก์ไม่สำเร็จ ตรวจว่าไฟล์ยังอยู่ที่เดิมหรือเปล่า', 'error');
+    }
+  }
+
+  async function _handleNotesSyncResetClick() {
+    if (!confirm('ยกเลิกการเชื่อมไฟล์ Auto-Sync? ต้องเลือกไฟล์ใหม่อีกครั้งถึงจะซิงก์ได้')) return;
+    await FsSync.resetAutoSync();
+    UiRenderer.setNotesSyncStatus('no-handle');
+    const status = await FsSync.getSyncStatus();
+    UiRenderer.renderNotesSyncStatusPanel(status);
+  }
+
+  function _handleNotesSyncReviewChange(e) {
+    const idx = e.target.dataset.reviewIdx;
+    if (idx === undefined) return;
+    if (e.target.classList.contains('notes-sync-review-emp-select')) {
+      notesSyncReviewRows[idx].employeeId = e.target.value || null;
+    } else if (e.target.classList.contains('notes-sync-review-count-input')) {
+      notesSyncReviewRows[idx].count = Number(e.target.value) || 0;
+    }
+  }
+
+  async function _handleNotesSyncSaveAll() {
+    if (!notesSyncPeriod) return;
+    const rowsToSave = notesSyncReviewRows.filter((r) => r.employeeId && r.count > 0);
+
+    if (!rowsToSave.length) {
+      UiRenderer.toast('ไม่มีรายการที่จับคู่พนักงานไว้ ให้เลือกพนักงานในรายการก่อน', 'warn');
+      return;
+    }
+
+    try {
+      for (const row of rowsToSave) {
+        await _upsertTaskEntry(row.employeeId, notesSyncPeriod.year, notesSyncPeriod.month, row.count);
+      }
+      UiRenderer.closeModal('modalNotesSync');
+      _renderAllViews();
+      UiRenderer.toast(`บันทึกแล้ว ${rowsToSave.length} รายการ`, 'success');
+    } catch (err) {
+      DebugModule.log('error', 'AppCore.handleNotesSyncSaveAll', err);
+      UiRenderer.toast('บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง', 'error');
+    }
+  }
+
   // ================= Export / Import JSON backup =================
 
   function _handleExportJson() {
@@ -615,6 +745,21 @@ export const AppCore = (() => {
     document.getElementById('ocrReviewList').addEventListener('change', _handleOcrReviewChange);
     document.getElementById('ocrReviewList').addEventListener('input', _handleOcrReviewChange);
     document.getElementById('btnOcrSaveAll').addEventListener('click', _handleOcrSaveAll);
+
+    document.getElementById('btnNotesSyncTrigger').addEventListener('click', _openNotesSyncModal);
+    // ปุ่ม เชื่อมไฟล์/ซิงก์เดี๋ยวนี้/ยกเลิก render ใหม่ทุกครั้งตามสถานะ (renderNotesSyncStatusPanel)
+    // เลย bind ผ่าน delegation บน container แทนการ bind ตรงๆ ที่ id (เหมือน sectionsManageList ด้านบน)
+    document.getElementById('notesSyncStatusPanel').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-notes-sync-action]');
+      if (!btn) return;
+      const action = btn.dataset.notesSyncAction;
+      if (action === 'setup') _handleNotesSyncSetupClick();
+      else if (action === 'now') _handleNotesSyncNowClick();
+      else if (action === 'reset') _handleNotesSyncResetClick();
+    });
+    document.getElementById('notesSyncReviewList').addEventListener('change', _handleNotesSyncReviewChange);
+    document.getElementById('notesSyncReviewList').addEventListener('input', _handleNotesSyncReviewChange);
+    document.getElementById('btnNotesSyncSaveAll').addEventListener('click', _handleNotesSyncSaveAll);
 
     document.getElementById('filterYearSelect').addEventListener('change', (e) => {
       StateStore.set('filterYear', Number(e.target.value));

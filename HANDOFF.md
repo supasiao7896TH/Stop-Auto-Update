@@ -1,0 +1,104 @@
+# HANDOFF — Auto-Sync STOP Observation จาก Lotus Notes
+
+**อัปเดตล่าสุด:** 2569-09-04 (2026-09-04)
+**สถานะ:** **โค้ดทั้งสองฝั่งเขียนเสร็จแล้ว** ✅✅✅ — PowerShell export ยืนยันถูกต้อง 100% จริงบน Lotus Notes, ฝั่งเว็บ (`fs-sync.js`/`notes-bridge.js`/`app-core.js`/`ui-renderer.js`/`index.html`) เขียนเสร็จและทดสอบผ่าน local server แล้ว (ดูหัวข้อ "ทดสอบฝั่งเว็บแล้ว" ด้านล่าง) — **ที่เหลือคือทดสอบ end-to-end จริงบนเครื่องพี่ A** ผ่านปุ่ม "Auto-Sync จาก Lotus Notes" ในเว็บจริง (เลือกไฟล์ `stop_export.csv` จริงผ่าน browser file picker) เพราะ automation ทดสอบ native file picker เองไม่ได้
+
+## สรุปงาน
+
+เพิ่มช่องทางที่ 3 สำหรับนำเข้าข้อมูล STOP Observation: **"Auto-Sync จาก Lotus Notes"** (ดึงข้อมูลตรงผ่าน PowerShell COM automation แม่นยำ 100%, ไม่ผ่าน OCR) ควบคู่กับ manual entry + OCR screenshot ที่มีอยู่แล้ว (ไม่แทนที่ — OCR ยังต้องใช้เวลาอยู่นอกเครื่องที่มี Lotus Notes client เช่นที่บ้าน)
+
+แรงบันดาลใจจากอีก repo ของพี่ A (`IPS-Auto-Update` บน GitHub) ที่ทำ pattern เดียวกันสำเร็จแล้วสำหรับข้อมูล Kaizen
+
+## แผนเต็มอยู่ที่ไหน
+
+**`C:\Users\26007294\.claude\plans\repo-https-github-com-supasiao7896th-ip-zany-goose.md`** — พี่ A อนุมัติแล้ว มีรายละเอียดครบ: PowerShell script schema, module ใหม่ (`fs-sync.js`, `notes-bridge.js`), handler ใหม่ใน `app-core.js`, UI ใน `ui-renderer.js`/`index.html`, security/edge cases, verification plan (ค่า `ViewName` ในไฟล์ plan อัปเดตให้ตรงกับที่ยืนยันจริงแล้วด้วย)
+
+**เปิด session ใหม่ให้บอก Claude ว่า "ทำต่อจาก plan Lotus Notes sync"** แล้วให้ดึงไฟล์ plan ด้านบนมาอ่านต่อได้เลย
+
+## การตัดสินใจที่ยืนยันแล้วกับพี่ A (ห้ามถามซ้ำ)
+
+1. Scope: เต็มรูปแบบ Auto-Sync (ไม่ใช่แค่ปุ่ม "นำเข้า CSV" ธรรมดา) — จำไฟล์ผ่าน File System Access API, sync อัตโนมัติทุกครั้งเปิดแอป
+2. Silent auto-sync ตอนเปิดแอป: ต้อง match ชื่อพนักงานได้ครบ**ทุกแถว**เท่านั้นถึง auto-save เงียบๆ — มีแม้แต่ 1 แถว match ไม่ได้ ห้ามบันทึกอะไรเลย ต้องเด้ง modal review เสมอ (ไม่มี partial-write)
+3. ห้ามสร้าง employee ใหม่อัตโนมัติจาก flow นี้เด็ดขาด
+4. UI review table เขียนเป็นฟังก์ชันใหม่แยกต่างหาก (`renderNotesSyncReviewList`/`setNotesSyncReviewVisible`) — **ไม่แตะ/ไม่ refactor** `renderOcrReviewList`/`setOcrReviewVisible` เดิมเลย ยอมซ้ำโค้ด ~30 บรรทัด แลกกับความปลอดภัยของฟีเจอร์ OCR ที่ทำงานอยู่แล้ว
+5. **ต้องกรอง Section='Production 1' เท่านั้น (เพิ่มใหม่ 2569-09-04)** — เหตุผล: `src/assets/seed-data.json` มีพนักงานแค่ 31 คนของทีมพี่ A (sections: PTA/Sec/Sub./CTA/Eng) ไม่ใช่ทั้งโรงงาน SMPC ถ้าไม่กรอง Section ตาม Lotus Notes ("Production 1" ตรงกับทีมพี่ A) จะมีชื่อคนนอกทีมหลักร้อยคนปนมาทุกเดือน (Quality, HR, Utility ฯลฯ) ทำให้ match ไม่ครบตลอด บังคับเด้ง modal review ทุกครั้ง ขัดกับเป้าหมาย silent auto-sync ข้อ 2 ด้านบนโดยตรง — สคริปต์ PowerShell กรองให้แล้ว (`-Section` param default `'Production 1'`) **ฝั่งเว็บ (`notes-bridge.js`) ไม่ต้องกรองซ้ำ** เพราะ CSV ที่ export ออกมามีแค่ Production 1 อยู่แล้ว แต่ถ้าจะทำ manual CSV import (ไม่ผ่านสคริปต์นี้) ต้องระวังเรื่องนี้ด้วย
+
+## ข้อมูล Lotus Notes database ของ STOP — ยืนยันแล้วจริงจากเครื่องที่ทำงาน (2569-09-04)
+
+```
+ServerHint = '5pta6lotus'
+ReplicaId  = '4725781B:0030EA14'   # ต้องใช้แบบไม่มี ':' (no colon) ถึงจะเปิดฐานข้อมูลติด — มีโค้ด fallback ลองทั้ง 2 แบบอยู่แล้ว
+ViewName   = 'Employee\By Lead Auditor'   # แก้จากที่เดาผิดตอนแรก (เคยมี "New Safety Observation - " นำหน้า — นั่นคือชื่อฐานข้อมูล/Title ไม่ใช่ view path)
+```
+
+**Column layout ของ `ColumnValues` (ยืนยันจริงจาก `-InspectFields` บนข้อมูลจริง 5 ตัวอย่าง ปี 2002/2008/2009/2010/2011):**
+
+| Index | ความหมาย | ตัวอย่าง |
+|---|---|---|
+| 0 | Year | `'2008'` |
+| 1 | Month (เลข) | `'11'` |
+| 2 | Month (ชื่อย่อ) | `'Nov'` |
+| 3 | **Section** | `'Production 1'` |
+| 4 | **Observer** | `'Wuttipong Phangkhum'` |
+| 5 | Date-of-incident (text, ไม่มีปี) | `'20 (Thu)'` — ใช้แสดงผลเท่านั้น ห้ามใช้กรอง |
+| 6-14 | Title/Doc Status/Immediate Act/Observe at/Type/Duration/Severity/Next Performer/count | ตามที่คาดไว้ในแผนเดิม |
+
+**ข้อค้นพบสำคัญ 2 อย่างที่ต่างจากแผนเดิม:**
+- **ไม่ต้องพึ่ง internal date field ใน Document เลย** — Year/Month มีอยู่แล้วเป็นคอลัมน์ปกติ (`ColumnValues[0]`/`[1]`) เช็คไขว้กับ field `Dodate`/`OBSDate` ใน Document ตรงกันทุกตัวอย่าง (ส่วน field ชื่อ `'date'` เป็นวันที่บันทึกเอกสาร ไม่ใช่วันเกิดเหตุ ห้ามใช้)
+- **View นี้ไม่มี Domino category จริงผ่าน COM** (ไม่มี `IsCategory=true` เลยใน 5 ตัวอย่าง) — การจัดกลุ่มที่เห็นในจอ Notes เป็นแค่การแสดงผล ไม่ต้อง track category header, อ่าน Section จากคอลัมน์ปกติ index 3 ได้เลย
+
+→ สคริปต์ **เร็วกว่าและง่ายกว่าที่แผนเดิมออกแบบไว้มาก** เพราะไม่ต้องเปิด `entry.Document` ต่อแถวเลยในโหมด export จริง (เปิดแค่ตอน `-InspectFields` เพื่อ debug เท่านั้น)
+
+## ✅ สิ่งที่ทำเสร็จแล้ว
+
+**`tools/export-stop-from-notes.ps1`** + **`tools/export-stop-from-notes.cmd`** — เขียนเสร็จ, แก้ `$ViewName`/`$ColIdx*`/`-Section` filter ตามผลจริงแล้ว, parse ผ่านสะอาด, `-DryRun` และ export จริงยืนยันถูกต้อง 100% แล้วทั้งคู่ (2569-09-04)
+
+**Desktop shortcut** — `"STOP Auto-Update - Notes Sync.lnk"` (ภาษาอังกฤษล้วน กันปัญหา encoding เดียวกับที่เจอใน `.ps1`) ชี้ไปที่ `export-stop-from-notes.cmd` (โหมด export จริง ไม่มี flag) — สร้างผ่าน **`tools/create-desktop-shortcut.ps1`/`.cmd` (ใหม่)** ที่เขียนเป็นสคริปต์ reusable แล้ว (ไม่ใช่รันมือครั้งเดียวทิ้ง) ใช้ `[Environment]::GetFolderPath('Desktop')` รองรับ OneDrive Known Folder Move อัตโนมัติ — **รันซ้ำที่เครื่องน้องสารบัญได้เลยตอนย้ายไป PC ใหม่** (ดูหัวข้อ "เตรียมพร้อมสำหรับ PC/ผู้ใช้อื่น" ด้านล่าง)
+
+**`tools/setup-scheduled-export.ps1`/`.cmd` (ใหม่)** — ก็อปแบบมาจาก `IPS-Auto-Update/tools/setup-scheduled-export.ps1` (Kaizen) ทุกประการ ปรับแค่ path/ชื่อ task (`StopAutoUpdate_ExportFromNotes_*`) ตั้ง Scheduled Task รันอัตโนมัติวันที่ 5 ของทุกเดือน เวลา 11:00 และ 23:00 (ลองซ้ำ 2 รอบเผื่อ Lotus Notes เปิดค้างอยู่ตอน 11:00) รันเฉพาะตอน login Windows อยู่เท่านั้น (ไม่เก็บรหัสผ่าน Windows ไว้ในตัว task เพราะ COM automation ต้องพึ่ง interactive Notes session ที่ login ค้างอยู่แล้วเท่านั้น) — **ยังไม่ได้รันบนเครื่องไหนเลย รอทำตอนเตรียมเครื่องน้องสารบัญ**
+
+**🐛 บั๊กที่เจอและแก้แล้วระหว่างทำ (สำคัญ จำไว้สำหรับสคริปต์ `.ps1` ตัวอื่นในอนาคตด้วย):**
+ห้ามใส่อักขระ non-ASCII (em-dash, กล่องเส้น ──/══, emoji) ในไฟล์ `.ps1` ที่ไม่มี BOM — เครื่องนี้ codepage เป็น Thai (874) เวลารันจริงผ่าน `powershell -File` (ไม่มี BOM) จะเดา encoding ผิดจนอักขระพิเศษกลายเป็น quote/apostrophe ปลอมๆ พังทั้งไฟล์ (ตรวจพบด้วย `[System.Management.Automation.Language.Parser]::ParseFile()` ให้ผลต่างจากอ่านด้วย UTF-8 ตรงๆ) → แก้โดยใช้ ASCII ล้วนในคอมเมนต์/ข้อความทั้งหมด
+
+**🐛 อีกอย่าง:** เครื่องที่ทำงานตั้งปุ่มลัดสลับภาษาไทย/อังกฤษเป็น Shift ทำให้พิมพ์ flag ตัวใหญ่ (`-ExecutionPolicy`, `-File` ฯลฯ) ในเทอร์มินัลแล้วตัวอักษรตัวใหญ่หายเป็นระบบ — แก้ชั่วคราวด้วยพิมพ์ flag เป็นตัวเล็กล้วน (PowerShell ไม่สนตัวเล็ก/ใหญ่)
+
+**🐛 บั๊กที่ 3 (สำคัญที่สุด สอนบทเรียนไว้ใช้ในสคริปต์ `.ps1` อื่นๆ ในอนาคตด้วย):** ตอนเพิ่ม `-Section` param เข้าไปครั้งแรก ตั้งชื่อตัวแปร local ใน loop ว่า `$section` (ตัวพิมพ์เล็ก) เพื่ออ่านค่า Section ของแต่ละแถว — **PowerShell มองชื่อตัวแปรไม่สนตัวพิมพ์เล็ก/ใหญ่** ทำให้ `$section` กับ parameter `$Section` เป็นตัวแปรเดียวกัน พอ loop รันไปเรื่อยๆ ค่า filter เดิม ('Production 1') ถูกทับด้วยค่า Section ของแถวสุดท้ายที่วนถึง (กลายเป็น 'Safety & Environment') ทำให้เงื่อนไขกรองกลายเป็นเทียบตัวแปรกับตัวเอง (จริงเสมอ) — ผลคือได้ข้อมูล**ทั้งโรงงาน**แทนที่จะกรองเฉพาะ Production 1 (พี่ A เป็นคนจับได้จากผลลัพธ์จริงว่า "มาทั้งโรงงานเลยครับ") แก้โดยเปลี่ยนชื่อตัวแปร local เป็น `$rowSection` (ชื่อไม่ชนกับ parameter อีก) → ทดสอบซ้ำด้วยข้อมูลจำลองยืนยันว่าไม่ทับกันแล้ว ก่อนให้พี่ A รันจริงอีกรอบจนถูกต้อง 100%
+**บทเรียน:** ตัวแปร local ใน loop ที่มาจากการ "อ่านค่าที่ตรงกับชื่อ parameter" (เช่น อ่านค่า Section ของแถว ไปเทียบกับ parameter ชื่อ Section) ต้องตั้งชื่อให้ต่างชัดเจน (`$rowXxx`) เสมอ ห้ามใช้แค่ตัวพิมพ์เล็ก/ใหญ่ต่างกันเป็นตัวแยก
+
+## 🖥️ เตรียมพร้อมสำหรับ PC/ผู้ใช้อื่น (น้องสารบัญ — 2569-09-04)
+
+โปรเจกต์นี้พี่ A ทำให้ **น้องสารบัญ** ใช้งานจริง บนเครื่อง PC คนละเครื่อง คนละ Windows login กับพี่ A แต่จะเป็นน้องสารบัญใช้คนเดียวบน PC เครื่องนั้นเครื่องเดียว (ไม่ใช่ PC สาธารณะ/หลายคนใช้ร่วมกัน)
+
+**สิ่งที่ไม่ต้องแก้อะไรเลย:** เว็บแอปเป็น Local-First IndexedDB ต่อ browser/ต่อเครื่องอยู่แล้ว (ดู CLAUDE.md) + `FileSystemFileHandle` ที่ปุ่ม Auto-Sync จะจำ (ตอนสร้าง `fs-sync.js`) ก็เป็น per-origin-per-browser อยู่แล้ว → ตรงกับโมเดล "1 คน 1 เครื่อง" ของน้องสารบัญพอดี ไม่ต้องเขียนโค้ดเว็บอะไรเพิ่มเพื่อรองรับหลายเครื่อง
+
+**Checklist ก่อนใช้งานจริงบนเครื่องน้องสารบัญ:**
+1. **[IT-side, ไม่ใช่โค้ด]** ยืนยันว่าเครื่อง PC ของน้องสารบัญมี Lotus Notes client ติดตั้ง และ Notes ID ของน้องสารบัญเองมีสิทธิ์อ่าน database `SafeObV2.nsf` / view `Employee\By Lead Auditor` (`ServerHint='5pta6lotus'`) — คนละ ID กับพี่ A แน่นอน ต้องเช็คสิทธิ์ใหม่
+2. คัดลอกโฟลเดอร์ `tools/` ทั้งหมด (หรือ clone ทั้ง repo) ไปที่เครื่องน้องสารบัญ
+3. รัน `tools\create-desktop-shortcut.cmd` **1 ครั้ง** → ได้ไอคอน "STOP Auto-Update - Notes Sync" บน Desktop เครื่องนั้น
+4. รัน `tools\setup-scheduled-export.cmd` **1 ครั้ง** → ตั้ง Scheduled Task รันอัตโนมัติวันที่ 5 ของทุกเดือน (**ยืนยันกับพี่ A แล้วว่าเอาแบบอัตโนมัติ ไม่ใช่ให้น้องสารบัญกดเอง**)
+5. `-Section` ใช้ค่า default `'Production 1'` เหมือนเดิมได้เลย (**ยืนยันกับพี่ A แล้วว่าน้องสารบัญดูแลแผนกเดียวกับพี่ A**) — ไม่ต้องแก้สคริปต์
+6. หลังฝั่งเว็บ (`fs-sync.js` ฯลฯ) เขียนเสร็จ: น้องสารบัญเปิดเว็บแอปในเครื่องตัวเอง → กดปุ่ม Auto-Sync → เลือกไฟล์ `stop_export.csv` (path จะโผล่ตอนรัน export ครั้งแรก) → จบ ระบบจะจำไฟล์ไว้ sync ให้เองทุกครั้งที่เปิดแอปหลังจากนั้น (ทำแค่ครั้งเดียวต่อเครื่อง เหมือนตอนตั้ง Scheduled Task)
+
+**หมายเหตุความเสี่ยงข้อมูล:** เพราะเป็น local-first ต่อเครื่อง ถ้า browser ของน้องสารบัญมีปัญหา (ลบ profile, ลง Windows ใหม่ ฯลฯ) ข้อมูลใน IndexedDB ของเครื่องนั้นหายหมด — แต่เพราะยอด STOP ทั้งหมดมาจาก Lotus Notes sync อยู่แล้ว (ไม่ใช่กรอกมือ) กู้คืนได้ง่ายด้วยการรัน export ใหม่แล้วเลือกไฟล์ CSV ให้ sync ซ้ำ ความเสี่ยงจริงจึงต่ำกว่าที่คิด
+
+## ✅ ทดสอบฝั่งเว็บแล้ว (2569-09-04, ผ่าน local server + Chrome automation)
+
+ไฟล์ที่เขียนเสร็จ: `src/modules/fs-sync.js`, `src/modules/notes-bridge.js` (ใหม่ทั้งคู่), แก้ `app-core.js`/`ui-renderer.js`/`index.html` เพิ่ม handler+UI ตามแผนทุกจุด (ปุ่ม `#btnNotesSyncTrigger`, modal `#modalNotesSync`, เพิ่มคำอธิบายใน `#modalHelp` ด้วย)
+
+**ทดสอบแล้วและผ่านทั้งหมด:**
+- `NotesBridge.parseStopCsv()` — แถวปกติ/count ติดลบ/ชื่อว่าง/เดือนเกิน 12 → เก็บ warning ไม่ throw ถูกต้อง
+- `NotesBridge.getPeriodFromRows()` — period เดียว, period ปนกัน (ใช้ตัวที่พบบ่อยสุด+log warning), array ว่าง→null ถูกต้องหมด
+- `GeminiAiBridge.matchEmployeeByName()` กับข้อมูลจริงใน seed-data.json — ชื่อตรง (exact match) และชื่อที่ไม่มีในระบบ (employeeId:null) ถูกต้อง
+- Flow เต็ม (parse → match → allMatched-check → upsert → re-render → toast) ด้วยข้อมูลจำลอง 2 เคส: **match ครบทุกแถว** (auto-save เงียบ, ยืนยันค่าเขียนลง IndexedDB จริง รอด reload) และ **match ไม่ครบ** (เด้ง review list ถูกต้อง พร้อม section badge + match-type badge)
+- ไม่มี console error ใดๆ ตลอดการทดสอบ (มีแค่ warning เดิมของ Tailwind CDN ที่ไม่เกี่ยวข้อง)
+
+**ทดสอบไม่ได้ในสภาพแวดล้อม dev/automation (ต้องพี่ A ทดสอบเองบนเครื่องจริง):**
+`window.showOpenFilePicker()` เป็น native OS dialog — Chrome automation เรียก dialog ได้แต่ auto-click เลือกไฟล์ไม่ได้ (ข้อจำกัดของ browser automation ทั่วไป ไม่ใช่บั๊กของโค้ด) ดังนั้น flow ที่ยังไม่ได้ยืนยันจริง: `FsSync.setupAutoSync()` เลือกไฟล์จริงครั้งแรก, permission `queryPermission`/`requestPermission` ข้าม browser restart จริง, `trySilentSync` ตรวจ `file.lastModified` เปลี่ยนจริงตอนไฟล์ถูกเขียนทับ
+
+## Next steps
+
+1. **พี่ A ทดสอบจริงบนเบราว์เซอร์:** เปิดเว็บแอป (local server หรือ live URL) → กดปุ่ม "Auto-Sync จาก Lotus Notes" → "เชื่อมไฟล์ CSV" → เลือก `%USERPROFILE%\StopExport\stop_export.csv` ที่ export ไว้แล้ว → ควร sync ทันที (ข้อมูลจริงน่าจะ match ไม่ครบทุกคน เพราะ seed-data.json มีแค่ 31 คน อาจมีคนใน Lotus Notes ที่ไม่อยู่ในระบบ → ต้องเด้ง review ให้เห็น ลองดูว่า UI ตรงตามที่ออกแบบไหม)
+2. ปิดเว็บ เปิดใหม่ (หรือรีเฟรช) → ควรเห็น silent auto-sync ทำงานถ้าไฟล์ไม่เปลี่ยน (badge ในทูลบาร์ควรขึ้น "✓ ซิงก์แล้ว")
+3. ลองกด "ยกเลิก" ในโมดัลแล้วเชื่อมไฟล์ใหม่ ดูว่า reset ทำงานถูกต้อง
+4. Verification checklist เต็มอยู่ในไฟล์ plan หัวข้อสุดท้าย — ที่เหลือคือ permission-expiry test (ปิด-เปิด browser ใหม่จริง)
+5. หลังพี่ A พอใจแล้ว ค่อยไปทำ checklist "เตรียมพร้อมสำหรับ PC/ผู้ใช้อื่น" ด้านบนสำหรับเครื่องน้องสารบัญ

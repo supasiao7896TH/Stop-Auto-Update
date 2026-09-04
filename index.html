@@ -96,6 +96,10 @@
         <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> นำเข้าจาก Excel
       </button>
       <input type="file" id="btnImportExcelFile" accept=".xls,.xlsx" class="hidden" />
+      <button id="btnNotesSyncTrigger" class="px-3 py-1.5 rounded-lg text-sm bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/20 flex items-center gap-1.5">
+        <i data-lucide="refresh-cw" class="w-4 h-4"></i> Auto-Sync จาก Lotus Notes
+        <span id="notesSyncStatusBadge" class="hidden"></span>
+      </button>
 
       <button id="btnExportJson" class="px-3 py-1.5 rounded-lg text-sm bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/20 flex items-center gap-1.5">
         <i data-lucide="download" class="w-4 h-4"></i> Export
@@ -259,6 +263,25 @@
   </div>
 </div>
 
+<!-- ===== Modal: Notes Sync (Auto-Sync จาก Lotus Notes) ===== -->
+<div id="modalNotesSync" class="modal-overlay hidden">
+  <div class="modal-card glass bg-white/90 dark:bg-slate-800/90 rounded-2xl shadow-xl max-w-lg p-5">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="font-semibold">Auto-Sync จาก Lotus Notes</h2>
+      <button data-modal-close class="text-slate-400 hover:text-slate-600" aria-label="ปิด"><i data-lucide="x" class="w-5 h-5"></i></button>
+    </div>
+    <p class="text-xs text-slate-400 mb-3">ดึงจำนวน STOP Observation จากไฟล์ CSV ที่ export จาก Lotus Notes (ดูคู่มือ tools/) — ผลลัพธ์จะ<strong>เขียนทับ</strong>ยอดเดือนนั้นทั้งหมด ไม่ใช่บวกเพิ่ม</p>
+
+    <div id="notesSyncStatusPanel" class="mb-4"></div>
+
+    <div id="notesSyncReviewSection" class="hidden">
+      <p class="text-xs text-slate-500 mb-2">พบรายชื่อที่จับคู่พนักงานไม่ได้ — ตรวจสอบ/เลือกเองก่อนบันทึก</p>
+      <div id="notesSyncReviewList" class="max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-white/10 mb-3"></div>
+      <button id="btnNotesSyncSaveAll" class="w-full px-4 py-2 rounded-lg bg-sky-600 text-white text-sm hover:bg-sky-700">บันทึกทั้งหมด</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== Modal: Settings ===== -->
 <div id="modalSettings" class="modal-overlay hidden">
   <div class="modal-card glass bg-white/90 dark:bg-slate-800/90 rounded-2xl shadow-xl max-w-sm p-5">
@@ -312,6 +335,13 @@
         <div>
           <p class="font-medium">นำเข้าจากภาพ (AI OCR)</p>
           <p class="text-slate-500 dark:text-slate-400">กดปุ่ม "นำเข้าจากภาพ (AI)" แล้ววาง/อัปโหลด screenshot รายงาน Lotus Notes ได้หลายภาพต่อครั้ง ต้องตั้งค่า Gemini API key ที่ปุ่ม ⚙ ก่อนใช้งาน — มีหน้าตรวจสอบให้ยืนยันก่อนบันทึกเสมอ และผลลัพธ์จะ<strong>เขียนทับ</strong>ยอดเดือนนั้นทั้งหมด ไม่ใช่บวกเพิ่ม</p>
+        </div>
+      </div>
+      <div class="flex gap-3">
+        <i data-lucide="refresh-cw" class="w-4 h-4 mt-0.5 shrink-0 text-sky-600 dark:text-sky-400"></i>
+        <div>
+          <p class="font-medium">Auto-Sync จาก Lotus Notes</p>
+          <p class="text-slate-500 dark:text-slate-400">กดปุ่ม "Auto-Sync จาก Lotus Notes" แล้ว "เชื่อมไฟล์ CSV" ที่ export มาจากสคริปต์ (ดูคู่มือใน <code>tools/</code>) ครั้งเดียว — ครั้งต่อไปแอปจะซิงก์ให้อัตโนมัติทุกครั้งที่เปิด ถ้าจับคู่ชื่อพนักงานไม่ครบทุกแถวจะเด้งให้ตรวจสอบก่อนเสมอ (รองรับเฉพาะ Chrome/Edge) ผลลัพธ์<strong>เขียนทับ</strong>ยอดเดือนนั้นทั้งหมดเหมือนกัน</p>
         </div>
       </div>
       <div class="flex gap-3">
