@@ -150,6 +150,14 @@ export const UiRenderer = (() => {
     return entry ? entry.count : null;
   }
 
+  // 0 คือ "บันทึกแล้ว เดือนนี้ไม่มีเลย" ต้องเตือนให้เร่งเขียน STOP ต่างจาก "–" (ยังไม่มีข้อมูล
+  // เลย ไม่รู้ว่าเขียนหรือยัง) และต่างจากตัวเลขปกติที่ > 0 — สามสถานะนี้ต้องแยกสีกันชัดเจน
+  function _monthCellClass(count) {
+    if (count === 0) return 'font-bold text-rose-600 dark:text-rose-400';
+    if (count) return 'font-semibold text-slate-800 dark:text-slate-100';
+    return 'text-slate-300 dark:text-slate-600';
+  }
+
   function renderTable({ sections, employees, taskEntries, filterYear, filterSectionId }) {
     const tbody = $('taskTableBody');
     if (!tbody) return;
@@ -173,7 +181,7 @@ export const UiRenderer = (() => {
           const month = i + 1;
           const count = _monthCount(taskEntries, emp.id, filterYear, month);
           return `<td class="px-1 py-1 text-center">
-            <button data-emp-id="${emp.id}" data-month="${month}" class="month-cell-btn w-10 h-8 rounded-lg text-sm hover:bg-sky-100 dark:hover:bg-sky-900/40 ${count ? 'font-semibold text-slate-800 dark:text-slate-100' : 'text-slate-300 dark:text-slate-600'}">${count ?? '–'}</button>
+            <button data-emp-id="${emp.id}" data-month="${month}" class="month-cell-btn w-10 h-8 rounded-lg text-sm hover:bg-sky-100 dark:hover:bg-sky-900/40 ${_monthCellClass(count)}">${count ?? '–'}</button>
           </td>`;
         }).join('');
         const sum = AppConfig.MONTH_NAMES.reduce((acc, _, i) => acc + (_monthCount(taskEntries, emp.id, filterYear, i + 1) || 0), 0);
@@ -433,7 +441,9 @@ export const UiRenderer = (() => {
         const rowBg = idx % 2 === 0 ? '#ffffff' : '#f9f9f7';
         const monthCells = AppConfig.MONTH_NAMES.map((_, i) => {
           const count = _monthCount(taskEntries, emp.id, year, i + 1);
-          return `<td style="padding:6px 8px; border:1px solid #e2e8f0; text-align:center; background:${rowBg};">${count ?? '–'}</td>`;
+          // เตือนให้เร่งเขียน STOP เหมือนตารางหลักในหน้าเว็บ (ดู _monthCellClass ด้านบน)
+          const zeroStyle = count === 0 ? 'color:#e11d48; font-weight:700;' : '';
+          return `<td style="padding:6px 8px; border:1px solid #e2e8f0; text-align:center; background:${rowBg}; ${zeroStyle}">${count ?? '–'}</td>`;
         }).join('');
         const sum = AppConfig.MONTH_NAMES.reduce((acc, _, i) => acc + (_monthCount(taskEntries, emp.id, year, i + 1) || 0), 0);
         const sectionColor = sectionColorById.get(emp.sectionId) || neutralBadge;

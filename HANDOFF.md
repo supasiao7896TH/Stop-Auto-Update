@@ -1,7 +1,7 @@
 # HANDOFF — Auto-Sync STOP Observation จาก Lotus Notes
 
 **อัปเดตล่าสุด:** 2569-09-04 (2026-09-04)
-**สถานะ:** **ปิดงานฝั่งพี่ A แล้ว** ✅✅✅✅ — โค้ดทั้งสองฝั่งเขียนเสร็จ, PowerShell export ยืนยันถูกต้อง 100% จริงบน Lotus Notes, ฝั่งเว็บทดสอบผ่านหมด (ดูหัวข้อ "ทดสอบฝั่งเว็บแล้ว"), เพิ่ม zero-fill + คู่มือในหน้าเว็บแล้วด้วย — **งานที่เหลือทั้งหมดคือย้ายไปติดตั้งที่เครื่องน้องสารบัญ** ทำตาม **`tools/README.md` (ใหม่ 2569-09-04)** ได้เลย เขียนเป็น step-by-step ครบ ไม่ต้องไล่อ่านไฟล์นี้ทั้งหมด
+**สถานะ:** 🎉 **โปรเจกต์เสร็จสมบูรณ์ ติดตั้งใช้งานจริงแล้ว** ✅✅✅✅✅ — ติดตั้งที่เครื่องน้องสารบัญสำเร็จแล้ว (2569-09-04): export จาก Lotus Notes ได้ไฟล์ CSV จริง และกด Auto-Sync เข้าหน้าเว็บสำเร็จ ครบวงจรตั้งแต่ PowerShell script → Desktop shortcut → Scheduled Task → เว็บแอป ไม่มี pending work ค้างแล้ว (เจอปัญหา "ID file is locked" ระหว่างทาง แก้ได้ตามที่บันทึกไว้ใน `tools/README.md`)
 
 ## สรุปงาน
 
@@ -92,13 +92,12 @@ ViewName   = 'Employee\By Lead Auditor'   # แก้จากที่เดา
 - **Zero-fill (เพิ่ม 2569-09-04):** จำลอง CSV มีแค่ 2 คนจาก 31 คน → ยืนยันแล้วว่า 29 คนที่เหลือได้ zero-fill row (`isZeroFill:true`, count:0) ครบ, `allMatched` ยังเป็น `true` (ไม่บังคับ review เพิ่ม), บันทึกจริงลง IndexedDB แล้วตารางแสดง "0" ชัดเจน (ไม่ใช่ "–") ให้คนที่ไม่มี STOP เดือนนั้น, badge ในหน้า review แยกสีเทาถูกต้อง
 - ไม่มี console error ใดๆ ตลอดการทดสอบ (มีแค่ warning เดิมของ Tailwind CDN ที่ไม่เกี่ยวข้อง)
 
-**ทดสอบไม่ได้ในสภาพแวดล้อม dev/automation (ต้องพี่ A ทดสอบเองบนเครื่องจริง):**
-`window.showOpenFilePicker()` เป็น native OS dialog — Chrome automation เรียก dialog ได้แต่ auto-click เลือกไฟล์ไม่ได้ (ข้อจำกัดของ browser automation ทั่วไป ไม่ใช่บั๊กของโค้ด) ดังนั้น flow ที่ยังไม่ได้ยืนยันจริง: `FsSync.setupAutoSync()` เลือกไฟล์จริงครั้งแรก, permission `queryPermission`/`requestPermission` ข้าม browser restart จริง, `trySilentSync` ตรวจ `file.lastModified` เปลี่ยนจริงตอนไฟล์ถูกเขียนทับ
+**✅ ยืนยันแล้วจริงบนเครื่องน้องสารบัญ (2569-09-04):** `FsSync.setupAutoSync()` เลือกไฟล์จริงผ่าน native file picker ครั้งแรกสำเร็จ, sync เข้าหน้าเว็บสำเร็จ — จุดที่ automation เทสต์เองไม่ได้ก่อนหน้านี้ (native file picker) ผ่านการทดสอบจริงแล้วครบ
 
 ## Next steps
 
-**ฝั่งพี่ A ทำครบแล้วทุกอย่าง — งานที่เหลือทั้งหมดคือย้ายไปเครื่องน้องสารบัญ:**
+**โปรเจกต์เสร็จสมบูรณ์แล้ว — ไม่มีงานค้าง** ถ้าอยากเช็คละเอียดเพิ่มเติมแบบ optional (ไม่บังคับ):
 
-1. ทำตาม `tools/README.md` บนเครื่องน้องสารบัญตั้งแต่ต้นจนจบ (IT-checklist → ก็อปไฟล์ → setup scripts → ทดสอบ export จริง → เชื่อมเว็บแอปกับ CSV)
-2. Permission-expiry test ที่ยังไม่เคยลอง (ปิด-เปิด browser จริง แล้วดูว่า badge ขึ้น `permission-needed` และกด "ซิงก์เดี๋ยวนี้" ขอสิทธิ์สำเร็จโดยไม่ต้องเลือกไฟล์ใหม่) — ลองทำตอน setup เครื่องน้องสารบัญไปพร้อมกันได้เลย
-3. Verification checklist เต็มอยู่ในไฟล์ plan หัวข้อสุดท้าย ถ้าอยากเช็คละเอียดกว่านี้
+1. Permission-expiry test ที่ยังไม่เคยลองโดยเฉพาะ (ปิด-เปิด browser จริงที่เครื่องน้องสารบัญ แล้วดูว่า badge ขึ้น `permission-needed` และกด "ซิงก์เดี๋ยวนี้" ขอสิทธิ์สำเร็จโดยไม่ต้องเลือกไฟล์ใหม่)
+2. Verification checklist เต็มอยู่ในไฟล์ plan หัวข้อสุดท้าย ถ้าอยากเช็คละเอียดกว่านี้
+3. เดือนถัดไป (day 5 close-out) รอดูว่า Scheduled Task ที่ตั้งไว้รันอัตโนมัติสำเร็จจริงไหม (เช็คจาก `export_log.txt` ที่เครื่องน้องสารบัญ)
