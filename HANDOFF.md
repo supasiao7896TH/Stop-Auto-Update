@@ -1,6 +1,32 @@
 # HANDOFF — Auto-Sync STOP Observation จาก Lotus Notes
 
-**อัปเดตล่าสุด:** 2569-09-04 (2026-09-04)
+**อัปเดตล่าสุด:** 2026-11-28
+
+## 🔄 รอบ 2026-11-28 — น้องอุ๋ม (= น้องสารบัญ) เปลี่ยน PC ใหม่ → Auto-Sync หยุดทำงาน
+
+**สาเหตุ (ยืนยันแล้ว):** ตัวสคริปต์/server/database ไม่ได้พัง (ทดสอบบนเครื่องพี่ A ดึงข้อมูล 10/2026 ได้ 83 รายการ 26 คน) — แต่ระบบนี้ผูกกับเครื่อง: shortcut, Scheduled Task, `%USERPROFILE%\StopExport\`, ลิงก์ CSV ใน IndexedDB ของ browser ไม่ย้ายตามมา + เคยเปิดเว็บผิดตัว (`stop-auto-update-ut` = repo เก่า `stop-auto-update-ut-` ไม่มีปุ่ม Auto-Sync) + กดปุ่ม "นำเข้าจาก Excel" กับไฟล์ CSV (ผิดปุ่ม)
+
+**ทำไปแล้ว (push แล้ว `bee1fca`, `2accca6`, deploy สำเร็จ):**
+- `tools/check-setup.cmd/.ps1` — ตรวจ 8 ข้อแบบอ่านอย่างเดียว บันทึก `%USERPROFILE%\StopExport\check_report.txt`
+- `tools/install.cmd/.ps1` + ลิงก์ "ดาวน์โหลดตัวติดตั้ง" บนเว็บ (modal Auto-Sync + แถบซ้าย) — ติดตั้ง/อัปเดตสคริปต์ไว้ที่ `%USERPROFILE%\StopAutoUpdate\tools` + สร้างปุ่ม Desktop + ถาม Y/N Scheduled Task — พี่ A ทดสอบกดดาวน์โหลดจากเว็บจริงแล้ว ใช้ได้ (Chrome/IT ไม่บล็อก `.cmd`)
+- `export-stop-from-notes.ps1` — เอกสารที่ Year/Month เป็น `N/A` (77 ฉบับทั้งโรงงาน) ไม่พ่น error ทีละบรรทัดแล้ว สรุปบรรทัดเดียว + แสดงรายชื่อคนของ Section ที่ตกหล่น (ทั้งบนจอและ `export_log.txt` ช่อง `naNames=`) · `check-setup` ข้อ 7 เตือนอัตโนมัติ
+- `.gitattributes` บังคับ CRLF ให้ `.cmd/.ps1` · `.assetsignore` เลิกเสิร์ฟ `tools.zip` ตัวเก่า
+
+### ▶️ ที่เหลือต้องทำ
+1. **ติดตั้งที่เครื่องน้องอุ๋ม:**
+   - เปิด `https://stop-auto-update.supasiao.workers.dev` (**ไม่มี `-ut`**) → กด **"ดาวน์โหลดตัวติดตั้ง"** → ดับเบิลคลิกไฟล์ที่ได้ → ตอบ **Y** ตอนถาม Scheduled Task
+   - ลบ/แก้ bookmark เว็บ `-ut` ในเครื่องน้องอุ๋ม ถ้ามี
+   - เปิด Lotus Notes ค้างไว้ → กดปุ่ม "STOP Auto-Update - Notes Sync" บน Desktop เพื่อ export รอบแรก
+   - กลับมาที่เว็บ → "Auto-Sync จาก Lotus Notes" → "เชื่อมไฟล์ CSV" → เลือก `%USERPROFILE%\StopExport\stop_export.csv` (ทำครั้งเดียว)
+2. **เช็คว่าไฟล์สคริปต์หายเองหรือเปล่า:** วันรุ่งขึ้นรัน `check-setup.cmd` ที่เครื่องน้องอุ๋ม — ถ้าไฟล์หาย/ปุ่ม Desktop พัง ให้ดู Windows Security → Virus & threat protection → **Protection history** (อาจต้องให้ IT ยกเว้นโฟลเดอร์ `%USERPROFILE%\StopAutoUpdate\tools`)
+   - ⚠️ บนเครื่องพี่ A ไฟล์สคริปต์ใน `tools/` ที่สร้าง/แก้ใน session นี้หายจากดิสก์เอง **2 ครั้ง** (git ไม่ได้แตะ) — สาเหตุ**ยังไม่ยืนยัน** สงสัย Defender/AV · ก่อน commit ทุกครั้งเช็ค `git status` ว่าไม่มี `D tools/...` โผล่มา (ถ้ามี ให้ `git restore tools/` ห้าม commit การลบ)
+3. **STOP ตกหล่น 11 รายการ (Production 1, เอกสาร Year/Month = `N/A` ใน Notes ไม่ถูกนับเข้าเดือนไหนเลย):** ให้เจ้าของเอกสารกรอกวันที่เกิดเหตุใน Lotus Notes — Chanchat Singthong 2, Sanit Khumkhana 2, Withan Jumpaon 2, Phanuwath Phutpae 1, Rapee Teppitak 1, Satith Rerkdee 1, Supat Intanai 1, Warathorn Wongsutthikul 1 (ข้อมูลจาก DryRun 2026-11-28) — export รอบถัดไปนับให้เอง
+4. **`/code-review` ย้อนหลังใน fresh session** กับ commit `2accca6` — push ไปก่อนได้ fresh review ตามกติกา Code Review Gate (review 2 รอบก่อนหน้ารันเป็น background agent จาก session เดียวกัน)
+5. (ไม่เร่ง) ปิด/ลบเว็บ `stop-auto-update-ut` + repo `stop-auto-update-ut-` ถ้าไม่ใช้แล้ว กันคนเปิดผิด · ทำ hash manifest ให้ตัวติดตั้ง (ตอนนี้ไม่ตรวจ hash — ดูหมายเหตุใน `tools/README.md`) · ถ้าต้องการเติมเดือน 8–9/2026 ใช้ `export-stop-from-notes.cmd -Year 2026 -Month 8` แล้ว sync
+
+---
+
+## ประวัติรอบติดตั้งแรก (2026-09-04)
 **สถานะ:** 🎉 **โปรเจกต์เสร็จสมบูรณ์ ติดตั้งใช้งานจริงแล้ว** ✅✅✅✅✅ — ติดตั้งที่เครื่องน้องสารบัญสำเร็จแล้ว (2569-09-04): export จาก Lotus Notes ได้ไฟล์ CSV จริง และกด Auto-Sync เข้าหน้าเว็บสำเร็จ ครบวงจรตั้งแต่ PowerShell script → Desktop shortcut → Scheduled Task → เว็บแอป ไม่มี pending work ค้างแล้ว (เจอปัญหา "ID file is locked" ระหว่างทาง แก้ได้ตามที่บันทึกไว้ใน `tools/README.md`)
 
 ## สรุปงาน
