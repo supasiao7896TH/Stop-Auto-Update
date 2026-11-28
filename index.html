@@ -84,6 +84,7 @@
         <li>ไม่ได้ sync อัตโนมัติ? กด <span class="font-medium text-slate-600 dark:text-slate-300">"ซิงก์เดี๋ยวนี้"</span> ในหน้าต่างที่เด้งขึ้นมา</li>
         <li>ถ้ามีคนจับคู่ไม่ตรง ให้เลือกเองแล้วกด <span class="font-medium text-slate-600 dark:text-slate-300">"บันทึกทั้งหมด"</span></li>
       </ol>
+      <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2">เครื่องใหม่ยังไม่มีไอคอนบน Desktop? <a href="./tools/install.cmd" download="StopAutoUpdate-Setup.cmd" class="font-medium text-sky-700 dark:text-sky-400 underline">ดาวน์โหลดตัวติดตั้ง</a></p>
     </div>
   </aside>
 
@@ -284,6 +285,16 @@
       <button data-modal-close class="text-slate-400 hover:text-slate-600" aria-label="ปิด"><i data-lucide="x" class="w-5 h-5"></i></button>
     </div>
     <p class="text-xs text-slate-400 mb-3">ดึงจำนวน STOP Observation จากไฟล์ CSV ที่ export จาก Lotus Notes (ดูคู่มือ tools/) — ผลลัพธ์จะ<strong>เขียนทับ</strong>ยอดเดือนนั้นทั้งหมด ไม่ใช่บวกเพิ่ม</p>
+
+    <div class="mb-4 p-3 rounded-xl border border-sky-200 dark:border-sky-400/30 bg-sky-50/70 dark:bg-sky-900/20 text-xs text-slate-600 dark:text-slate-300">
+      <p class="font-medium mb-1 flex items-center gap-1.5"><i data-lucide="download" class="w-4 h-4"></i> เครื่องใหม่ / ยังไม่มีปุ่ม "STOP Auto-Update - Notes Sync" บน Desktop?</p>
+      <ol class="list-decimal list-inside flex flex-col gap-1 mb-2">
+        <li>กด <a href="./tools/install.cmd" download="StopAutoUpdate-Setup.cmd" class="font-medium text-sky-700 dark:text-sky-400 underline">ดาวน์โหลดตัวติดตั้ง (StopAutoUpdate-Setup.cmd)</a></li>
+        <li>ดับเบิลคลิกไฟล์ที่ได้ — จะติดตั้งสคริปต์ไว้ที่ <code>%USERPROFILE%\StopAutoUpdate\tools</code> + สร้างปุ่มบน Desktop ให้อัตโนมัติ (ถ้า Chrome/Windows เตือน ให้กด "เก็บไว้"/"Run anyway")</li>
+        <li>รันไฟล์เดิมซ้ำได้ทุกเมื่อ = <strong>อัปเดตสคริปต์เป็นเวอร์ชันล่าสุด</strong></li>
+      </ol>
+      <p class="text-slate-600 dark:text-slate-300">ดาวน์โหลดแยกไฟล์: <a href="./tools/export-stop-from-notes.ps1" download class="underline hover:text-sky-700 dark:hover:text-sky-400">export-stop-from-notes.ps1</a> · ใช้เว็บนี้เท่านั้น (ไม่ใช่เว็บ <code>-ut</code> เวอร์ชันเก่า)</p>
+    </div>
 
     <div id="notesSyncStatusPanel" class="mb-4"></div>
 

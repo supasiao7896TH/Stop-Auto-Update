@@ -282,6 +282,8 @@ if (-not (Test-Path $LogPath)) {
     $last = if ($tail.Count -gt 0) { $tail[-1] } else { '' }
     if ($last -match '\sFAIL\s') {
         Add-Result 'WARN' 'Last export attempt FAILED' $tail 'Run the Desktop shortcut by hand to see the full error on screen.'
+    } elseif ($last -match 'naInSection=([1-9]\d*)') {
+        Add-Result 'WARN' "Last export: $($Matches[1]) STOP(s) of this section have no valid Year/Month in Notes (shown 'N/A') and are NOT counted" $tail 'See naNames= above; ask those people to fill in the incident date of those documents in Lotus Notes.'
     } else {
         Add-Result 'INFO' 'Recent log entries' $tail
     }

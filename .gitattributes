@@ -1,0 +1,6 @@
+# Windows scripts must keep CRLF line endings on EVERY checkout -- including the
+# Ubuntu GitHub Actions runner that deploys tools/ to the web app. cmd.exe can
+# misparse LF-only .cmd files, and the web installer downloads these exact bytes.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf

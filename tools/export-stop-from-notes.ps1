@@ -346,6 +346,19 @@ $totalSeen = 0
 $sectionSeenCount = 0
 $matchedCount = 0
 $badRows = 0
+# Entries whose Year/Month column is not a number (Lotus Notes shows 'N/A' --
+# real data has ~77 of these out of ~80k, cause not confirmed). Their incident
+# month is unknown, so they can never be counted -- but we still want to know
+# if any of them belong to OUR section, since that would be a silently missed
+# STOP for someone on the team.
+$naRows = 0
+$naInSection = [ordered]@{}    # Observer name -> count of N/A rows in -Section
+# Year/Month parsing: accept any whole number, including '10.0' (a numeric
+# Notes column could be rendered that way) -- [int]::TryParse would reject it
+# and silently drop that STOP into the N/A bucket. Invariant culture so the
+# PC's regional settings can't change the decimal separator.
+$numStyle   = [Globalization.NumberStyles]::Float
+$invCulture = [Globalization.CultureInfo]::InvariantCulture
 
 while ($entry -ne $null) {
     $colVals = $entry.ColumnValues
@@ -357,18 +370,48 @@ while ($entry -ne $null) {
     }
 
     try {
-        $rowYear    = [int]([string]$colVals.Item($ColIdxYear)).Trim()
-        $rowMonth   = [int]([string]$colVals.Item($ColIdxMonth)).Trim()
         # NOTE: named $rowSection, NOT $section -- PowerShell variable names are
         # case-INSENSITIVE, so a local $section would silently be the exact same
         # variable as the -Section parameter above and clobber it every iteration
         # (this bit us once already: the filter became a same-value self-compare
         # after the first row and silently matched every department plant-wide).
+        # Same reason the parsed numbers below are $yearNum/$monthNum, not $year/$month.
+        # Section/Observer are read BEFORE Year/Month on purpose, so a row with an
+        # unparseable Year/Month can still be attributed to a section/person.
         $rowSection = ([string]$colVals.Item($ColIdxSection)).Trim()
         $name       = ([string]$colVals.Item($ColIdxObserver)).Trim()
+        $rawYear    = ([string]$colVals.Item($ColIdxYear)).Trim()
+        $rawMonth   = ([string]$colVals.Item($ColIdxMonth)).Trim()
 
         $sectionMatch = ($rowSection -eq $Section)
         if ($sectionMatch) { $sectionSeenCount++ }
+
+        $yearDbl = 0.0
+        $monthDbl = 0.0
+        $dateOk = [double]::TryParse($rawYear, $numStyle, $invCulture, [ref]$yearDbl) -and
+                  [double]::TryParse($rawMonth, $numStyle, $invCulture, [ref]$monthDbl) -and
+                  ($yearDbl -eq [Math]::Floor($yearDbl)) -and ($monthDbl -eq [Math]::Floor($monthDbl)) -and
+                  # Range check BEFORE the [int] cast: values like 'Infinity' or
+                  # '1e12' parse as doubles but would throw on [int] and land in
+                  # $badRows, losing the per-person N/A warning below.
+                  ($yearDbl -ge 1) -and ($yearDbl -le 9999) -and ($monthDbl -ge 1) -and ($monthDbl -le 12)
+        if ($dateOk) {
+            $yearNum  = [int]$yearDbl
+            $monthNum = [int]$monthDbl
+        }
+        if (-not $dateOk) {
+            $naRows++
+            if ($sectionMatch) {
+                $naKey = if ($name) { $name } else { '(no observer name)' }
+                if ($naInSection.Contains($naKey)) { $naInSection[$naKey] = $naInSection[$naKey] + 1 }
+                else { $naInSection[$naKey] = 1 }
+            }
+            $entry = $entries.GetNextEntry($entry)
+            continue
+        }
+        $rowYear  = $yearNum
+        $rowMonth = $monthNum
+
         $isMatch = $sectionMatch -and ($rowYear -eq $Year) -and ($rowMonth -eq $Month)
 
         # Only print rows for the target Section -- printing every unrelated
@@ -386,8 +429,12 @@ while ($entry -ne $null) {
             if (-not $sectionByObserver.ContainsKey($name)) { $sectionByObserver[$name] = $rowSection }
         }
     } catch {
+        # Unexpected read failure (not the known N/A case, which is handled above).
+        # Print only the first few so a systemic problem doesn't flood the screen.
         $badRows++
-        Write-Warn2 "  -> skipped one entry, could not read ColumnValues (Year/Month not numeric?): $($_.Exception.Message)"
+        if ($badRows -le 3) {
+            Write-Warn2 "  -> skipped one entry, could not read ColumnValues: $($_.Exception.Message)"
+        }
     }
 
     $entry = $entries.GetNextEntry($entry)
@@ -395,8 +442,21 @@ while ($entry -ne $null) {
 
 Write-Ok "  -> scanned $totalSeen entries ($sectionSeenCount in Section='$Section'); $matchedCount matched Year=$Year Month=$Month"
 Write-Ok "  -> $($tally.Count) distinct observer(s) in that tally"
+
+$naInSectionTotal = 0
+foreach ($k in $naInSection.Keys) { $naInSectionTotal += $naInSection[$k] }
+if ($naRows -gt 0) {
+    Write-Info "  -> skipped $naRows entries whose Year/Month is not a number (shown as 'N/A' in Notes) -- incident month unknown, cannot be counted"
+    if ($naInSectionTotal -eq 0) {
+        Write-Ok "     none of them are in Section='$Section' -- nothing missed for this team"
+    } else {
+        Write-Warn2 "     $naInSectionTotal of them ARE in Section='$Section' -- these STOPs are NOT counted in any month."
+        Write-Warn2 "     Check these people's documents in Lotus Notes (probably missing incident date):"
+        foreach ($k in $naInSection.Keys) { Write-Warn2 ("       {0,-30} {1}" -f $k, $naInSection[$k]) }
+    }
+}
 if ($badRows -gt 0) {
-    Write-Warn2 "  -> $badRows entries had unreadable Year/Month columns (re-run -InspectFields if this looks wrong)"
+    Write-Warn2 "  -> $badRows entries could not be read at all (re-run -InspectFields if this looks wrong)"
 }
 
 if ($DryRun) {
@@ -446,4 +506,10 @@ Write-Ok ""
 Write-Ok "Done. Wrote $($tally.Count) row(s) to:"
 Write-Ok "  $OutputPath"
 
-Write-RunLog 'SUCCESS' "Section=$Section Year=$Year Month=$Month rows=$($tally.Count)"
+# Names go into the log too: the Scheduled Task runs with a HIDDEN window, so
+# the console warning above is never seen on those runs. check-setup.ps1 shows
+# the last log lines, so this is where someone will actually notice it.
+$naNames = (@($naInSection.Keys) | ForEach-Object { "${_}:$($naInSection[$_])" }) -join ';'
+$logDetail = "Section=$Section Year=$Year Month=$Month rows=$($tally.Count) naSkipped=$naRows naInSection=$naInSectionTotal"
+if ($naInSectionTotal -gt 0) { $logDetail += " naNames=$naNames" }
+Write-RunLog 'SUCCESS' $logDetail
