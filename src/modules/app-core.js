@@ -42,18 +42,45 @@ export const AppCore = (() => {
     }
   }
 
+  const SEED_VERSION = '2026-11';
+  const SEED_VERSION_SETTING_KEY = 'seedBackfillVersion';
+
   async function _seedDefaultDataIfEmpty() {
-    const existingEmployees = await StorageEngine.getAll(STORES.EMPLOYEES);
-    if (existingEmployees.length > 0) return; // มีข้อมูลอยู่แล้ว (ของผู้ใช้เอง) ห้ามทับ
+    const [existingEmployees, seedVerSetting] = await Promise.all([
+      StorageEngine.getAll(STORES.EMPLOYEES),
+      StorageEngine.getSetting(SEED_VERSION_SETTING_KEY),
+    ]);
+    if (existingEmployees.length > 0 && seedVerSetting?.value === SEED_VERSION) return;
+
     try {
       const res = await fetch('./src/assets/seed-data.json');
       if (!res.ok) return;
       const data = await res.json();
-      await Promise.all([
-        StorageEngine.bulkPut(STORES.SECTIONS, data.sections),
-        StorageEngine.bulkPut(STORES.EMPLOYEES, data.employees),
-        StorageEngine.bulkPut(STORES.TASK_ENTRIES, data.taskEntries),
-      ]);
+
+      if (existingEmployees.length === 0) {
+        await Promise.all([
+          StorageEngine.bulkPut(STORES.SECTIONS, data.sections),
+          StorageEngine.bulkPut(STORES.EMPLOYEES, data.employees),
+          StorageEngine.bulkPut(STORES.TASK_ENTRIES, data.taskEntries),
+        ]);
+        await StorageEngine.setSetting(SEED_VERSION_SETTING_KEY, SEED_VERSION);
+        return;
+      }
+
+      // เติมข้อมูลเดือนใหม่จาก seed-data.json เฉพาะ (employeeId, year, month) ที่ยังไม่มีใน
+      // IndexedDB ของเครื่องที่เปิดใช้งานมาก่อนแล้ว — ห้ามเขียนทับรายการที่มีอยู่แล้ว และต้อง
+      // ตัด `id` ของ seed ออกเพื่อให้ autoIncrement ของ IndexedDB สร้าง id ใหม่ไม่ชนของเดิม
+      const existingEntries = await StorageEngine.getAll(STORES.TASK_ENTRIES);
+      const existingEmpIds = new Set(existingEmployees.map((e) => e.id));
+      const existingKeys = new Set(existingEntries.map((t) => `${t.employeeId}::${t.year}::${t.month}`));
+      const missingEntries = (data.taskEntries || [])
+        .filter((t) => existingEmpIds.has(t.employeeId) && !existingKeys.has(`${t.employeeId}::${t.year}::${t.month}`))
+        .map(({ id: _seedId, ...entry }) => entry);
+
+      if (missingEntries.length > 0) {
+        await StorageEngine.bulkPut(STORES.TASK_ENTRIES, missingEntries);
+      }
+      await StorageEngine.setSetting(SEED_VERSION_SETTING_KEY, SEED_VERSION);
     } catch (err) {
       DebugModule.log('error', 'AppCore.seedDefaultDataIfEmpty', err);
     }
